@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>CRUD Supabase</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 760px; margin: 2rem auto; }
+    form { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    input, select, button { padding: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { border: 1px solid #ddd; padding: 0.5rem; text-align: left; }
+    .actions { display: flex; gap: 0.4rem; }
+    #status-msg { margin: 0.5rem 0; font-size: 0.9rem; color: #333; }
+  </style>
+</head>
+<body>
+  <h1>Gestión de Registros (Supabase)</h1>
+
+  <!-- Formulario para INSERTAR y ACTUALIZAR -->
+  <form id="crud-form">
+    <input type="hidden" id="record-id" />
+    <input type="text" id="nombre" placeholder="Nombre" required />
+    <select id="estado">
+      <option value="activo">Activo</option>
+      <option value="inactivo">Inactivo</option>
+    </select>
+    <button type="submit" id="submit-btn">Insertar</button>
+    <button type="button" id="cancel-btn" style="display:none;">Cancelar</button>
+  </form>
+
+  <div id="status-msg"></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nombre</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody id="records-body"></tbody>
+  </table>
+
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+    const SUPABASE_URL = "https://hypxybgvxvpwfqflijty.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_x6A2XiGzM9F2Qlk9xwBUvA_UK3HoJJz";
+    const TABLA = "items"; // Reemplaza por el nombre de tu tabla en Postgres
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+    const form = document.getElementById("crud-form");
+    const idInput = document.getElementById("record-id");
+    const nombreInput = document.getElementById("nombre");
+    const estadoInput = document.getElementById("estado");
+    const submitBtn = document.getElementById("submit-btn");
+    const cancelBtn = document.getElementById("cancel-btn");
+    const tbody = document.getElementById("records-body");
+    const statusMsg = document.getElementById("status-msg");
+
+    function setMsg(texto, esError = false) {
+      statusMsg.textContent = texto;
+      statusMsg.style.color = esError ? "#b91c1c" : "#15803d";
+    }
+
+    // LEER (Read)
+    async function cargarRegistros() {
+      const { data, error } = await supabase
+        .from(TABLA)
+        .select("*")
+        .order("id", { ascending: true });
+
+      if (error) {
+        setMsg(`Error al leer: ${error.message}`, true);
+        return;
+      }
+
+      tbody.innerHTML = "";
+      (data || []).forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${item.id}</td>
+          <td>${item.nombre ?? ""}</td>
+          <td>${item.estado ?? ""}</td>
+          <td class="actions">
+            <button type="button" class="btn-edit">Actualizar</button>
+            <button type="button" class="btn-delete">Borrar</button>
+          </td>
+        `;
+
+        tr.querySelector(".btn-edit").addEventListener("click", () => {
+          prepararEdicion(item);
+        });
+
+        tr.querySelector(".btn-delete").addEventListener("click", () => {
+          borrarRegistro(item.id);
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // INSERTAR (Create) y ACTUALIZAR (Update)
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = idInput.value;
+      const payload = {
+        nombre: nombreInput.value.trim(),
+        estado: estadoInput.value
+      };
+
+      if (!payload.nombre) return;
+
+      if (id) {
+        // ACTUALIZAR
+        const { error } = await supabase
+          .from(TABLA)
+          .update(payload)
+          .eq("id", id);
+
+        if (error) {
+          setMsg(`Error al actualizar: ${error.message}`, true);
+          return;
+        }
+        setMsg(`Registro #${id} actualizado.`);
+      } else {
+        // INSERTAR
+        const { error } = await supabase
+          .from(TABLA)
+          .insert([payload]);
+
+        if (error) {
+          setMsg(`Error al insertar: ${error.message}`, true);
+          return;
+        }
+        setMsg("Registro insertado correctamente.");
+      }
+
+      resetForm();
+      cargarRegistros();
+    });
+
+    function prepararEdicion(item) {
+      idInput.value = item.id;
+      nombreInput.value = item.nombre ?? "";
+      estadoInput.value = item.estado ?? "activo";
+      submitBtn.textContent = "Guardar cambios";
+      cancelBtn.style.display = "inline-block";
+    }
+
+    cancelBtn.addEventListener("click", resetForm);
+
+    function resetForm() {
+      idInput.value = "";
+      form.reset();
+      submitBtn.textContent = "Insertar";
+      cancelBtn.style.display = "none";
+    }
+
+    // BORRAR (Delete)
+    async function borrarRegistro(id) {
+      if (!confirm(`¿Seguro que deseas borrar el registro #${id}?`)) return;
+
+      const { error } = await supabase
+        .from(TABLA)
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        setMsg(`Error al borrar: ${error.message}`, true);
+        return;
+      }
+
+      setMsg(`Registro #${id} borrado.`);
+      cargarRegistros();
+    }
+
+    cargarRegistros();
+  </script>
+</body>
+</html>
